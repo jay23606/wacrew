@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { corDoPonto } from "@/app/components/Etiqueta";
 import { cn } from "@/app/components/ui";
 import type { ClienteCard } from "@/lib/clientes";
-import { colunaDoCartao, moverCartao, type KanbanState } from "@/lib/kanban";
+import { colunaDoCartao, moverCartao, type KanbanState, salvarComRollback } from "@/lib/kanban";
 import { CartaoCliente } from "./CartaoCliente";
 import { IcFechar, IcMais, IcSetaBaixo } from "./icones";
 import { MenuMoverColuna } from "./MenuMoverColuna";
@@ -39,10 +39,14 @@ export function KanbanBoard({
 }) {
   // Otimista: aplica local na hora e reconcilia com a resposta do servidor.
   const [kanban, setKanban] = useState<KanbanState>(inicial);
+  // Último estado confirmado pelo servidor: o rollback volta sempre pra ele,
+  // nunca pro otimista de um movimento ainda em voo.
+  const confirmado = useRef<KanbanState>(inicial);
   const [arrastando, setArrastando] = useState<string | null>(null);
   const [sobre, setSobre] = useState<string | null>(null);
   const [renomeando, setRenomeando] = useState<string | null>(null);
   const [criando, setCriando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
 
   const porColuna = new Map<string, ClienteCard[]>();
   for (const col of kanban.colunas) porColuna.set(col.id, []);
@@ -58,8 +62,11 @@ export function KanbanBoard({
 
   async function aplicar(otimista: KanbanState, body: Record<string, unknown>) {
     setKanban(otimista);
-    const real = await postKanban(body);
-    if (real) setKanban(real);
+    setErro(null);
+    const { state, ok } = await salvarComRollback(confirmado.current, () => postKanban(body));
+    if (ok) confirmado.current = state;
+    setKanban(state);
+    if (!ok) setErro("Não foi possível salvar. A alteração foi desfeita.");
   }
 
   function soltar(colunaId: string) {
@@ -74,6 +81,11 @@ export function KanbanBoard({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-bg">
+      {erro && (
+        <p role="alert" className="border-b border-line px-8 py-2 text-[13px] text-danger max-[860px]:px-4">
+          {erro}
+        </p>
+      )}
       {aguardando.length > 0 && (
         <section aria-label="Esperando resposta" className="border-b border-line px-8 py-4 max-[860px]:px-4">
           <h2 className="mb-2.5 flex items-center gap-2 text-[13px] font-semibold text-fg">
