@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { GroupSummary } from "@/lib/data";
 import { Kbd } from "./ui/Kbd";
 
@@ -15,9 +15,15 @@ export function CommandPalette({ groups }: { groups: GroupSummary[] }) {
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const activeRef = useRef<HTMLButtonElement>(null);
+  const uid = useId();
+  const listboxId = `${uid}-lista`;
+  const optionId = (cmdId: string) => `${uid}-op-${cmdId}`;
+  // false quando um comando navega: nesse caso o foco é de quem o comando levar, não do disparador.
+  const devolverFoco = useRef(true);
 
   const commands = useMemo<Cmd[]>(() => {
     const go = (path: string) => () => {
+      devolverFoco.current = false;
       setOpen(false);
       router.push(path);
     };
@@ -71,9 +77,15 @@ export function CommandPalette({ groups }: { groups: GroupSummary[] }) {
 
   useEffect(() => {
     if (open) {
+      // Guarda quem tinha o foco antes de abrir e devolve ao fechar (Esc, clique fora, comando).
+      const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      devolverFoco.current = true;
       setQuery("");
       setActive(0);
       requestAnimationFrame(() => inputRef.current?.focus());
+      return () => {
+        if (devolverFoco.current && opener?.isConnected) opener.focus();
+      };
     }
   }, [open]);
 
@@ -133,6 +145,14 @@ export function CommandPalette({ groups }: { groups: GroupSummary[] }) {
           </svg>
           <input
             ref={inputRef}
+            role="combobox"
+            aria-label="Buscar grupo ou ação"
+            aria-autocomplete="list"
+            aria-expanded={true}
+            aria-controls={listboxId}
+            aria-activedescendant={
+              filtered[active] ? optionId(filtered[active].id) : undefined
+            }
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -145,13 +165,13 @@ export function CommandPalette({ groups }: { groups: GroupSummary[] }) {
           <Kbd>esc</Kbd>
         </div>
 
-        <div className="max-h-[52vh] overflow-y-auto p-1.5">
+        <div id={listboxId} role="listbox" aria-label="Comandos" className="max-h-[52vh] overflow-y-auto p-1.5">
           {filtered.length === 0 ? (
             <p className="mono px-3 py-8 text-center text-xs text-fg-faint">nada encontrado</p>
           ) : (
             sections.map((section) => (
-              <div key={section}>
-                <div className="px-2.5 pt-2 pb-1 text-[12px] text-fg-faint font-medium first-letter:uppercase">
+              <div key={section} role="group" aria-label={section}>
+                <div className="px-2.5 pt-2 pb-1 text-[12px] text-fg-faint font-medium first-letter:uppercase" aria-hidden>
                   {section}
                 </div>
                 {filtered
@@ -162,6 +182,9 @@ export function CommandPalette({ groups }: { groups: GroupSummary[] }) {
                     return (
                       <button
                         key={c.id}
+                        id={optionId(c.id)}
+                        role="option"
+                        aria-selected={isActive}
                         ref={isActive ? activeRef : null}
                         type="button"
                         onMouseMove={() => setActive(idx)}
