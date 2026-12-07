@@ -32,6 +32,7 @@ import { ErroAntiFlood } from "../lib/anti-flood-feedback";
 import { comConta, contaAtiva, contas } from "../lib/contas";
 import { casaMensagemBusca, normalizarBusca } from "../lib/busca";
 import { compact } from "../lib/context";
+import { dataIsoUtc } from "../lib/data-iso";
 import { type MessageView } from "../lib/data";
 import { ensureLocalMedia } from "../lib/cloud-media";
 import { extractDocumentText } from "../lib/documents";
@@ -533,6 +534,8 @@ server.registerTool(
   },
   async ({ grupo, desde, limite }) => {
     try {
+      const desdeIso = desde === undefined ? undefined : dataIsoUtc(desde);
+      if (desde !== undefined && desdeIso === null) return fail("desde precisa ser uma data ISO");
       // Canonicaliza: se o agente passou nome/jid/slug-do-nome-novo de um grupo
       // renomeado, lê do diretório estável em vez de falhar num dir vazio.
       const { slug, nota_slug } = await slugDeChat(grupo);
@@ -544,10 +547,10 @@ server.registerTool(
         conversa.slugs.length > 1
           ? { nota_fusao: `DM lida de ${conversa.slugs.length} slugs da mesma pessoa: ${conversa.slugs.join(", ")}` }
           : {};
-      if (desde) msgs = msgs.filter((m) => m.timestamp >= desde);
+      if (desdeIso) msgs = msgs.filter((m) => m.timestamp >= desdeIso);
       // Default de 50 só quando nenhum filtro foi dado — senão respeita o que o
       // agente pediu (desde sem limite traz tudo do período; limite explícito manda).
-      const teto = limite ?? (desde ? undefined : 50);
+      const teto = limite ?? (desdeIso ? undefined : 50);
       if (teto) msgs = msgs.slice(-teto);
       const c = await contacts();
       ultimaLeitura.set(slug, Date.now());
@@ -1736,7 +1739,8 @@ server.registerTool(
   },
   async ({ grupo, ate }) => {
     try {
-      const iso = ate ?? new Date().toISOString();
+      const iso = ate === undefined ? new Date().toISOString() : dataIsoUtc(ate);
+      if (iso === null) return fail("ate precisa ser uma data ISO");
       await dsSetResolved(grupo, iso);
       return ok({ grupo, ate: iso }, `Grupo "${grupo}" marcado como resolvido até ${iso}.`);
     } catch (e) {
