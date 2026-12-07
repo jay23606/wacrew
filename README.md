@@ -238,7 +238,8 @@ Everything has a default. Copy `.env.example` to `.env` and adjust what you need
 | `PANEL_USER`, `PANEL_PASS` | Panel login. Required when the panel is reachable from the internet. |
 | `OPENROUTER_API_KEY` | Posture check before sending, video watching and API transcription. |
 | `COPILOT_PROVIDER`, `ANTHROPIC_API_KEY`, `COPILOT_OPENAI_API_KEY` | The in-panel copilot (Anthropic or any OpenAI-compatible API). |
-| `TRANSCRIBE_BACKEND` | `mlx` (local, default on a Mac) or `openrouter`. |
+| `TRANSCRIBE_BACKEND` | `mlx` (local, default on a Mac), `openrouter`, or `whispercpp` (local whisper.cpp on Linux/Windows). |
+| `WAC_WHISPERCPP_BIN`, `WAC_WHISPERCPP_MODEL` | With `TRANSCRIBE_BACKEND=whispercpp`: path to the `whisper-cli` binary (default `whisper-cli`, looked up on PATH) and to the ggml model file (for example `ggml-large-v3.bin`). |
 | `WAC_MCP_REMOTE`, `WAC_CLOUD_URL`, `WAC_CLOUD_USER`, `WAC_CLOUD_PASS` | Point the local MCP and sync at your cloud panel. |
 | `WAC_NOME_OPERADOR`, `WAC_SKILL_VOZ` | Your first name and the voice skill the AI loads before writing. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Calendar and Google sign-in. |

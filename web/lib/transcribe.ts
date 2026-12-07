@@ -15,16 +15,16 @@ const SERVICE_URL = `http://127.0.0.1:${process.env.WAC_TRANSCRIBE_PORT ?? "4320
 const OPENROUTER_STT_URL = "https://openrouter.ai/api/v1/audio/transcriptions";
 const OR_MODEL = process.env.TRANSCRIBE_OPENROUTER_MODEL ?? "elevenlabs/scribe-v2";
 
-type Backend = "mlx" | "openrouter";
+type Backend = "mlx" | "openrouter" | "whispercpp";
 
 /**
  * Backend de transcrição. `auto` (default): Apple Silicon (Mac) usa o MLX local;
  * qualquer outro SO (Linux/Windows/nuvem) cai pro OpenRouter STT. Força com a env
- * TRANSCRIBE_BACKEND=mlx|openrouter.
+ * TRANSCRIBE_BACKEND=mlx|openrouter|whispercpp.
  */
 function pickBackend(): Backend {
   const forced = process.env.TRANSCRIBE_BACKEND?.toLowerCase();
-  if (forced === "mlx" || forced === "openrouter") return forced;
+  if (forced === "mlx" || forced === "openrouter" || forced === "whispercpp") return forced;
   return process.platform === "darwin" && process.arch === "arm64" ? "mlx" : "openrouter";
 }
 
@@ -115,7 +115,53 @@ function viaCli(mediaAbsPath: string, model: string, language: string): Promise<
   })();
 }
 
+/** Roda um binário até o fim; código != 0 vira erro com o fim do stderr. */
+function rodar(cmd: string, args: string[]): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const child = spawn(cmd, args, {
+      env: { ...process.env, PATH: binPath() },
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    let stderr = "";
+    child.stderr.on("data", (c) => {
+      stderr += String(c);
+    });
+    child.on("error", reject);
+    child.on("close", (code) =>
+      code === 0 ? resolve() : reject(new Error(`${cmd} saiu com código ${code}: ${stderr.slice(-300)}`)),
+    );
+  });
+}
+
+/**
+ * whisper.cpp local (binário `whisper-cli`, modelo ggml). O whisper-cli só lê WAV
+ * 16 kHz mono sem ffmpeg embutido, e o áudio do WhatsApp é .ogg: converte antes
+ * com ffmpeg, grava a saída num txt temporário, como o CLI do MLX.
+ */
+async function viaWhisperCpp(absPath: string, language: string): Promise<string> {
+  const bin = process.env.WAC_WHISPERCPP_BIN ?? "whisper-cli";
+  const modelo = process.env.WAC_WHISPERCPP_MODEL;
+  if (!modelo) throw new Error("WAC_WHISPERCPP_MODEL ausente — caminho do modelo ggml do whisper.cpp.");
+  const tmp = await mkdtemp(join(tmpdir(), "wac-wcpp-"));
+  try {
+    const wav = join(tmp, "in.wav");
+    await rodar("ffmpeg", ["-y", "-loglevel", "error", "-i", absPath, "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", wav]);
+    await rodar(bin, [
+      "-m", modelo,
+      "-f", wav,
+      "-l", language || "auto",
+      "-otxt",
+      "-of", join(tmp, "out"),
+      "-np",
+    ]);
+    return (await readFile(join(tmp, "out.txt"), "utf8")).trim();
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+}
+
 async function runTranscription(absPath: string, model: string, language: string): Promise<string> {
+  if (pickBackend() === "whispercpp") return viaWhisperCpp(absPath, language);
   if (pickBackend() === "openrouter") {
     try {
       const texto = await viaOpenRouter(absPath, language);
