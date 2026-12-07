@@ -1,5 +1,5 @@
-import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { writeJsonAtomicNode } from './atomic.js';
 
 export type ConnectionState = 'open' | 'connecting' | 'qr' | 'close' | 'logged_out' | 'unknown';
 
@@ -47,6 +47,6 @@ export class StatusStore {
       watchedCount: this.watchedCount,
       updatedAt: new Date().toISOString(),
     };
-    await writeFile(this.path, JSON.stringify(status, null, 2), 'utf8');
+    await writeJsonAtomicNode(this.path, status);
   }
 }

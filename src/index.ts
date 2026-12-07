@@ -63,7 +63,9 @@ async function main(): Promise<void> {
   gateway.onStatus((s) => {
     if (s.connection === 'open') conectado = true;
     else if (s.connection) conectado = false;
-    void status.setConnection(s.connection, s.qr);
+    status
+      .setConnection(s.connection, s.qr)
+      .catch((err) => logger.error({ err }, 'Falha ao gravar o status do coletor.'));
   });
 
   // Fila de entregas humanizadas: tickets com latência humana, retomados no boot.
@@ -131,22 +133,28 @@ async function main(): Promise<void> {
   void despacho.start();
 
   // Quando a lista de grupos chega, mescla no arquivo e orienta o usuário.
+  // EventEmitter ignora a promise do listener: qualquer falha (ex.: disco cheio)
+  // vira rejeição não tratada e derruba o processo no Node 22. Logamos aqui.
   gateway.onGroups(async (groups) => {
-    await groupConfig.sync(groups);
-    setGroupSlugOverrides(groupConfig.slugMap());
-    const watched = groupConfig.watchedCount();
-    await status.setWatchedCount(watched);
-    if (watched === 0) {
-      logger.warn(
-        `Nenhum grupo monitorado. Use o painel (Configurações › Grupos) ou edite ` +
-          `"${env.GROUPS_CONFIG}" marcando "watch": true (recarrego sozinho, sem reiniciar).`,
-      );
-    } else {
-      logger.info({ watched }, '🎯 Grupos monitorados ativos.');
+    try {
+      await groupConfig.sync(groups);
+      setGroupSlugOverrides(groupConfig.slugMap());
+      const watched = groupConfig.watchedCount();
+      await status.setWatchedCount(watched);
+      if (watched === 0) {
+        logger.warn(
+          `Nenhum grupo monitorado. Use o painel (Configurações › Grupos) ou edite ` +
+            `"${env.GROUPS_CONFIG}" marcando "watch": true (recarrego sozinho, sem reiniciar).`,
+        );
+      } else {
+        logger.info({ watched }, '🎯 Grupos monitorados ativos.');
+      }
+      // Atualiza a foto (avatar.jpg) só dos grupos monitorados, sequencial para
+      // não estourar rate-limit. Grupos sem foto são ignorados silenciosamente.
+      void refreshAvatars(gateway, collector, groupConfig, groups);
+    } catch (err) {
+      logger.error({ err }, 'Falha ao processar a lista de grupos.');
     }
-    // Atualiza a foto (avatar.jpg) só dos grupos monitorados, sequencial para
-    // não estourar rate-limit. Grupos sem foto são ignorados silenciosamente.
-    void refreshAvatars(gateway, collector, groupConfig, groups);
   });
 
   // Anti-flood: ritmo e bom senso de conversa em todo envio da API de controle.
