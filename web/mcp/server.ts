@@ -35,6 +35,8 @@ import { compact } from "../lib/context";
 import { type MessageView } from "../lib/data";
 import { ensureLocalMedia } from "../lib/cloud-media";
 import { extractDocumentText } from "../lib/documents";
+import { cloudEnabled } from "../lib/cloud";
+import { notaModoLocal } from "../lib/modo-local";
 import { DATA_DIR, safeDataPath } from "../lib/paths";
 import { ehCaminhoAbsoluto } from "../lib/caminho-midia";
 import { marcarRajadas } from "../lib/rajada";
@@ -487,12 +489,16 @@ server.registerTool(
       const renomeados = config
         .filter((g) => g.slug && slugify(g.name) !== g.slug)
         .map((g) => ({ slug: g.slug, nome_atual: g.name }));
+      const notaLocal = notaModoLocal({ nuvemConfigurada: cloudEnabled(), chats: grupos.length, dataDir: DATA_DIR });
+      const notas = [
+        ...(renomeados.length ? ["grupos renomeados: use o `slug` (estável); o nome mudou mas o histórico segue no mesmo diretório"] : []),
+        ...(notaLocal ? [notaLocal] : []),
+      ];
       return text({
         grupos,
         monitorados: config.filter((g) => g.watch).map((g) => g.name),
-        ...(renomeados.length
-          ? { renomeados, nota: "grupos renomeados: use o `slug` (estável); o nome mudou mas o histórico segue no mesmo diretório" }
-          : {}),
+        ...(renomeados.length ? { renomeados } : {}),
+        ...(notas.length ? { nota: notas.join(" ") } : {}),
       });
     } catch (e) {
       return fail(e instanceof Error ? e.message : "falha ao listar grupos");
@@ -2114,11 +2120,12 @@ server.registerTool(
       const esperando = c.itens.filter((i) => i.esperando).length;
       // A nuvem traz a saúde do que roda lá; postura e vídeo rodam aqui no MCP.
       const avisos = [...new Set([...(await lerAvisosDeSaude()), ...(c.avisos ?? [])])];
+      const notaLocal = c.total === 0 && !cloudEnabled() ? notaModoLocal({ nuvemConfigurada: false, chats: (await dsListGroups()).length, dataDir: DATA_DIR }) : null;
       return text({
         ...(avisos.length ? { avisos } : {}),
         ...c,
         esperando,
-        ...(c.total === 0 ? { nota: c.modo === "pendentes" ? "Ninguém esperando resposta." : "Nenhum cliente escreveu nesse período." } : {}),
+        ...(c.total === 0 ? { nota: notaLocal ?? (c.modo === "pendentes" ? "Ninguém esperando resposta." : "Nenhum cliente escreveu nesse período.") } : {}),
       });
     } catch (e) {
       return fail(e instanceof Error ? e.message : "falha ao montar a caixa de entrada");
