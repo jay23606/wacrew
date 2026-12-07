@@ -36,6 +36,27 @@ Both the test suite and type check must pass. The project uses [Biome](https://b
 - **Keep commits small and descriptive.** One topic per commit.
 - **Use the PR title format `type(area): description`** (`feat`, `fix`, `docs`, `refactor`, `test`, `chore`), e.g. `fix(painel): fila não some ao trocar de chat` (keep the queue visible when switching chats). Merges always use squash: the PR title and description become the commit on main.
 
+## Run with pm2
+
+`ecosystem.config.cjs` starts the collector, panel, transcriber, notifier and Orca bridge.
+Build first (`npm run build`), then from the repository root:
+
+```bash
+pm2 start ecosystem.config.cjs
+pm2 save
+```
+
+The collector, panel and notifier read the root `.env`, as `npm start` does. Variables set
+only in `.env` reach all three.
+
+The transcriber runs `transcriber/service.py` with the mlx-whisper Python. To use another
+interpreter, export `WAC_TRANSCRIBER_PYTHON` in the shell before `pm2 start`. To leave the
+transcriber out (for example, on a machine without MLX), start the other apps by name:
+
+```bash
+pm2 start ecosystem.config.cjs --only wa-collector,wa-panel,wa-notifier
+```
+
 ## Reporting a bug
 
 Open an issue with your operating system, Node version, and steps to reproduce the bug. The more specific you are, the faster it can be resolved.
