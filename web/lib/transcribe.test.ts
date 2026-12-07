@@ -143,7 +143,7 @@ describe('transcribe — backend whispercpp', () => {
     });
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     const { transcribe } = await import('./transcribe');
-    await expect(transcribe('g', 'g/audio/a1.ogg', 'pt')).resolves.toBe('olá, tudo bem?');
+    await expect(transcribe('g', 'g/audio/a1.ogg')).resolves.toBe('olá, tudo bem?');
 
     const ff = chamadas.find((c) => c.cmd === 'ffmpeg');
     expect(ff?.args).toEqual(expect.arrayContaining(['-ar', '16000', '-ac', '1']));
