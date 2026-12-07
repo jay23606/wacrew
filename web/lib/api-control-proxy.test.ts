@@ -32,7 +32,7 @@ function request(query: string) {
 
 describe('proxy /api/control', () => {
   it('encaminha a query string ao coletor', async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }));
+    const fetchMock = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => new Response(JSON.stringify({ ok: true }), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
 
     const res = await request(`?jid=${encodeURIComponent(JID)}`);
