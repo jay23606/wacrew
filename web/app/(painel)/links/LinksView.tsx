@@ -5,6 +5,7 @@ import { mensagemDe, pedirJson, useCarregar } from "@/app/components/pedirJson";
 import { Aviso, Button, CabecalhoPagina, Card, CorpoPagina, EmptyState, Grade12, Icone } from "@/app/components/ui";
 import type { LinksMap } from "@/lib/links";
 import { LinkForm } from "./LinkForm";
+import { comportamentoDeRolagem } from "@/lib/movimento";
 import { LinkLinha } from "./LinkLinha";
 import { type ChatOpcao, type DadosLinks, type Executor, FORM_VAZIO, type FormLink, type ModoAgente } from "./tipos";
 
@@ -34,7 +35,7 @@ export function LinksView() {
     requestAnimationFrame(() => {
       const el = primeiroCampo.current;
       if (!el) return;
-      if (window.matchMedia("(max-width: 1020px)").matches) el.scrollIntoView({ behavior: "smooth", block: "center" });
+      if (window.matchMedia("(max-width: 1020px)").matches) el.scrollIntoView({ behavior: comportamentoDeRolagem(), block: "center" });
       el.focus({ preventScroll: true });
     });
   }

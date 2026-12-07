@@ -8,6 +8,7 @@ import { ContextoCard } from "../ContextoCard";
 import { ContratoForm } from "../ContratoForm";
 import { CopilotPanel } from "../CopilotPanel";
 import { EstadoNotas, NotesPanel, useNotas } from "../NotesPanel";
+import { comportamentoDeRolagem } from "@/lib/movimento";
 import { useRotas } from "../RotasPainel";
 import { Avatar, Button, IconButton, MedidorUso, Pares, cn, Icone } from "../ui";
 
@@ -142,7 +143,7 @@ export function PainelCliente({
   useEffect(() => {
     if (!pedidoCopiloto) return;
     setAbertas((a) => ({ ...a, copiloto: true }));
-    requestAnimationFrame(() => ref.current?.querySelector('[data-secao="copiloto"]')?.scrollIntoView({ block: "start", behavior: "smooth" }));
+    requestAnimationFrame(() => ref.current?.querySelector('[data-secao="copiloto"]')?.scrollIntoView({ block: "start", behavior: comportamentoDeRolagem() }));
   }, [pedidoCopiloto]);
 
   // Por cima da conversa: Esc e clique fora fecham.

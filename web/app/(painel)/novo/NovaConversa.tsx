@@ -7,6 +7,7 @@ import { mensagemDe, pedirJson } from "@/app/components/pedirJson";
 import { Avatar, Badge, Button, CabecalhoPagina, CampoBusca, Card, CorpoPagina, EmptyState, Field, Grade12, Icone, Input, Segmentado, Textarea, cn } from "@/app/components/ui";
 import { casaBusca } from "@/lib/busca";
 import type { GroupWithTags } from "@/lib/config";
+import { comportamentoDeRolagem } from "@/lib/movimento";
 import { analisarNumero, formatarTelefone } from "@/lib/numero-whatsapp";
 import { slugify } from "@/lib/slug";
 
@@ -84,7 +85,7 @@ export function NovaConversa({ modo }: { modo: Modo }) {
   function irParaMensagem(alvo: "texto" | "numero") {
     requestAnimationFrame(() => {
       if (window.matchMedia("(max-width: 1020px)").matches) {
-        mensagemRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+        mensagemRef.current?.scrollIntoView({ behavior: comportamentoDeRolagem(), block: "start" });
       }
       (alvo === "numero" ? numeroRef.current : textoRef.current)?.focus({ preventScroll: true });
     });

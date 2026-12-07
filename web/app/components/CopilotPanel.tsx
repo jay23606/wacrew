@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { comportamentoDeRolagem } from "@/lib/movimento";
 import { Badge, Button, Input, ScanShimmer, SectionLabel, Textarea, Toggle, cn } from "./ui";
 
 interface ProjectInfo {
@@ -215,7 +216,7 @@ function CopilotChat({
 
   // Mantém o fim da conversa visível enquanto streama.
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: comportamentoDeRolagem() });
   }, [messages]);
 
   // Cancela um stream em andamento ao desmontar/trocar de grupo.

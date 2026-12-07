@@ -5,6 +5,7 @@ import { mensagemDe, pedirJson, useCarregar } from "@/app/components/pedirJson";
 import { Aviso, Button, CabecalhoPagina, CorpoPagina, Grade12, Icone } from "@/app/components/ui";
 import { ContaCard } from "./ContaCard";
 import { ContasCard } from "./ContasCard";
+import { comportamentoDeRolagem } from "@/lib/movimento";
 import { NovaContaCard } from "./NovaContaCard";
 import type { Comando, DadosEquipe, RodarComando } from "./tipos";
 
@@ -54,7 +55,7 @@ export function EquipeView() {
 
   function mostrarDetalhe() {
     if (window.matchMedia("(max-width: 1020px)").matches) {
-      requestAnimationFrame(() => detalheRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+      requestAnimationFrame(() => detalheRef.current?.scrollIntoView({ behavior: comportamentoDeRolagem(), block: "start" }));
     }
   }
 

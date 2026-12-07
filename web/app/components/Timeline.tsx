@@ -20,6 +20,7 @@ import { Composer } from "./chat/Composer";
 import { type Contacts, numberFromJid } from "./chat/format";
 import { liberarSugestao, SuggestionCard } from "./chat/SuggestionCard";
 import { PresenceLine } from "./PresenceLine";
+import { comportamentoDeRolagem } from "@/lib/movimento";
 import { checarSessao, useRotas } from "./RotasPainel";
 import { Avatar, Button, IconButton, Segmentado, cn, Icone } from "./ui";
 
@@ -166,7 +167,7 @@ export function Timeline({
 
   const jumpToBottom = useCallback(() => {
     presoNoFim.current = true;
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: comportamentoDeRolagem() });
   }, []);
 
   // Pagina o histórico para cima (como no WhatsApp), preservando a posição.
