@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { erroAntiFlood } from './anti-flood-feedback';
+import { ehCaminhoAbsoluto } from './caminho-midia';
 import { cloudFetch, cloudJson, cloudPost, cloudPostForm, cloudRequest, mcpRemote } from './cloud';
 import type { Contacts } from './contacts';
 import { buildContacts } from './contacts';
@@ -372,7 +373,7 @@ export function caminhoEnvioMidia(
   resolveLocal: (rel: string) => string,
   existe: (abs: string) => boolean,
 ): string {
-  if (path.startsWith('/')) return path;
+  if (ehCaminhoAbsoluto(path)) return path;
   const local = resolveLocal(path);
   if (!mcpRemote()) return local;
   return existe(local) ? local : path;

@@ -36,6 +36,7 @@ import { type MessageView } from "../lib/data";
 import { ensureLocalMedia } from "../lib/cloud-media";
 import { extractDocumentText } from "../lib/documents";
 import { DATA_DIR, safeDataPath } from "../lib/paths";
+import { ehCaminhoAbsoluto } from "../lib/caminho-midia";
 import { marcarRajadas } from "../lib/rajada";
 import { alvoDaReacao, pastaDoChat } from "../lib/reagir-alvo";
 import { canonicalSlug, matchGrupo, slugDoChat } from "../lib/resolve-grupo";
@@ -1697,7 +1698,7 @@ server.registerTool(
     }
     const aplicado: string[] = [];
     try {
-      const picturePath = foto ? (foto.startsWith("/") ? foto : safeDataPath(foto)) : undefined;
+      const picturePath = foto ? (ehCaminhoAbsoluto(foto) ? foto : safeDataPath(foto)) : undefined;
       await dsEditarPerfil({
         name: nome,
         status: recado,
