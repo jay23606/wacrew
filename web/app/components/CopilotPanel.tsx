@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { comportamentoDeRolagem } from "@/lib/movimento";
+import { ehPonteiroGrosso } from "@/lib/ponteiro-grosso";
 import { Badge, Button, Input, ScanShimmer, SectionLabel, Textarea, Toggle, cn } from "./ui";
 
 interface ProjectInfo {
@@ -347,7 +348,7 @@ function CopilotChat({
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (e.key === "Enter" && !e.shiftKey && !ehPonteiroGrosso()) {
       e.preventDefault();
       onSubmit();
     }
