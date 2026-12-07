@@ -17,6 +17,7 @@
 // Primeiro de todos: fixa WAC_DATA_DIR e carrega o .env antes de `../lib/paths` avaliar.
 import "./env";
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
@@ -91,7 +92,8 @@ import {
   dsAgendaCriar,
   dsAgendaEditar,
   dsAgendaEstado,
-  dsAgendaEventos } from "../lib/data-source";
+  dsAgendaEventos,
+  caminhoEnvioMidia } from "../lib/data-source";
 import type { EntregaResumo } from "../lib/data-source";
 import { diaBrt, resumoParaIa, somarDias } from "../lib/agenda-semana";
 import { numberFromJid, roleOf, sendableDmJid } from "../lib/contacts";
@@ -1467,7 +1469,9 @@ server.registerTool(
       const { jid, label } = await resolveDestino(grupo);
       if (!jid) return fail(`destino não encontrado: ${grupo}`);
       // path absoluto = arquivo no disco; relativo = mediaPath dentro de DATA_DIR.
-      const abs = path.startsWith("/") ? path : safeDataPath(path);
+      // Relativo que não existe aqui (mídia recebida, ainda só na nuvem) segue como veio:
+      // a nuvem resolve no DATA_DIR dela; virar absoluto local seria recusado lá.
+      const abs = caminhoEnvioMidia(path, (rel) => safeDataPath(rel), existsSync);
       if (kind === "document" && !fileName) return fail("fileName é obrigatório para document");
       await dsSendMedia({ jid, kind, path: abs, caption, fileName, mimetype }, { signal: extra.signal });
       return ok({ destino: label, jid, kind }, `Arquivo (${kind}) enviado para "${label}".`);

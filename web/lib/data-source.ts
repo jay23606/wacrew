@@ -360,6 +360,24 @@ interface SendMediaArgs {
   fileName?: string;
   mimetype?: string;
 }
+/**
+ * Caminho que o `responder_midia` manda pro `dsSendMedia`. Absoluto passa como veio.
+ * Relativo (mediaPath): `resolveLocal` roda sempre (é ele que recusa caminho fora do
+ * DATA_DIR). Local: devolve o absoluto, como antes. Remoto: absoluto só se o arquivo
+ * existir aqui; senão segue relativo, pra nuvem resolver no DATA_DIR dela (mídia
+ * recebida, ainda só na nuvem).
+ */
+export function caminhoEnvioMidia(
+  path: string,
+  resolveLocal: (rel: string) => string,
+  existe: (abs: string) => boolean,
+): string {
+  if (path.startsWith('/')) return path;
+  const local = resolveLocal(path);
+  if (!mcpRemote()) return local;
+  return existe(local) ? local : path;
+}
+
 export async function dsSendMedia(args: SendMediaArgs, extra: SendExtra = {}): Promise<void> {
   if (mcpRemote()) {
     // A nuvem não enxerga o disco local. Se o arquivo existe aqui (arquivo novo do
