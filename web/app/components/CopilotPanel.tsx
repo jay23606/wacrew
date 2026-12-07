@@ -348,6 +348,8 @@ function CopilotChat({
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    // IME: o Enter que confirma uma composição (CJK, acentos) não envia.
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === "Enter" && !e.shiftKey && !ehPonteiroGrosso()) {
       e.preventDefault();
       onSubmit();
