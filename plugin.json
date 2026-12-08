@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "wacrew",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Self-hosted WhatsApp AI automation: read and search chats, transcribe voice notes and reply at a human pace.",
   "author": { "name": "Rodrigo Sumioshi", "url": "https://rodrigosumioshi.com" },
   "homepage": "https://wacrew.com.br",

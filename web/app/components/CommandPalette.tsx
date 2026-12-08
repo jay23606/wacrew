@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { GroupSummary } from "@/lib/data";
+import { filtrarPorBusca } from "@/lib/busca";
 import { Kbd } from "./ui/Kbd";
 
 type Cmd = { id: string; label: string; hint?: string; section: string; run: () => void };
@@ -31,6 +32,7 @@ export function CommandPalette({ groups }: { groups: GroupSummary[] }) {
       { id: "hoje", label: "Hoje", section: "Ir para", run: go("/") },
       { id: "inbox", label: "Caixa de entrada", section: "Ir para", run: go("/inbox") },
       { id: "clientes", label: "Clientes", section: "Ir para", run: go("/clientes") },
+      { id: "escritorio", label: "Escritório", section: "Ir para", run: go("/escritorio") },
       { id: "agenda", label: "Agenda", section: "Ir para", run: go("/agenda") },
       { id: "painel", label: "Painel", section: "Ir para", run: go("/dashboard") },
       { id: "equipe", label: "Equipe", section: "Ir para", run: go("/equipe") },
@@ -49,8 +51,7 @@ export function CommandPalette({ groups }: { groups: GroupSummary[] }) {
   }, [groups, router]);
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return q ? commands.filter((c) => c.label.toLowerCase().includes(q)) : commands;
+    return filtrarPorBusca(commands, query, (c) => c.label);
   }, [commands, query]);
 
   const sections = useMemo(() => [...new Set(filtered.map((c) => c.section))], [filtered]);
@@ -101,6 +102,8 @@ export function CommandPalette({ groups }: { groups: GroupSummary[] }) {
   if (!open) return null;
 
   function onKeyDown(e: React.KeyboardEvent) {
+    // IME: o Enter que confirma uma composição não executa o comando.
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
       setActive((a) => Math.min(a + 1, filtered.length - 1));
@@ -217,7 +220,6 @@ export function CommandPalette({ groups }: { groups: GroupSummary[] }) {
             <Kbd>↵</Kbd>
             <span>abrir</span>
           </div>
-          <span className="mono text-[10px] text-fg-faint">signal·room</span>
         </div>
       </div>
     </div>

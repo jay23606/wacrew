@@ -25,6 +25,7 @@ import { promisify } from "node:util";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
+import pacoteMcp from "../../packages/mcp/package.json";
 // Imports do painel entram por caminho RELATIVO, nunca pelo alias "@/": este
 // arquivo roda sob tsx (fora do Next), que não resolve os paths do tsconfig —
 // o alias passa no tsc e no next build e só quebra na hora de subir o MCP.
@@ -36,6 +37,8 @@ import { dataIsoUtc } from "../lib/data-iso";
 import { type MessageView } from "../lib/data";
 import { ensureLocalMedia } from "../lib/cloud-media";
 import { extractDocumentText } from "../lib/documents";
+import { cloudEnabled } from "../lib/cloud";
+import { notaModoLocal } from "../lib/modo-local";
 import { DATA_DIR, safeDataPath } from "../lib/paths";
 import { ehCaminhoAbsoluto } from "../lib/caminho-midia";
 import { marcarRajadas } from "../lib/rajada";
@@ -47,6 +50,7 @@ import { filtrarContatos } from "../lib/contatos-filtro";
 import { fundirMensagens, slugsIrmaosDeDm } from "../lib/dm-irmaos";
 import { mediaPathPorId, transcribe, transcribeBatch } from "../lib/transcribe";
 import { assistirVideo } from "../lib/assistir-video";
+import { continuacaoDoRecorte, recortarMensagens } from "../lib/recorte-mensagens";
 import { anotarSaude, lerAvisosDeSaude } from "../lib/saude-ia";
 import { ultimaMidiaPath } from "../lib/ultima-midia";
 import { selectNew } from "../lib/novidades";
@@ -355,8 +359,8 @@ const INSTRUCTIONS =
  * Comunica via stdio — só roda quando o cliente (Claude) chama uma ferramenta.
  */
 const INFO = {
-  name: "whatsapp-collector",
-  version: process.env.WACREW_MCP_VERSION ?? "0.1.0",
+  name: "wacrew",
+  version: process.env.WACREW_MCP_VERSION ?? pacoteMcp.version,
 };
 
 /**
@@ -488,12 +492,16 @@ server.registerTool(
       const renomeados = config
         .filter((g) => g.slug && slugify(g.name) !== g.slug)
         .map((g) => ({ slug: g.slug, nome_atual: g.name }));
+      const notaLocal = notaModoLocal({ nuvemConfigurada: cloudEnabled(), chats: grupos.length, dataDir: DATA_DIR });
+      const notas = [
+        ...(renomeados.length ? ["grupos renomeados: use o `slug` (estável); o nome mudou mas o histórico segue no mesmo diretório"] : []),
+        ...(notaLocal ? [notaLocal] : []),
+      ];
       return text({
         grupos,
         monitorados: config.filter((g) => g.watch).map((g) => g.name),
-        ...(renomeados.length
-          ? { renomeados, nota: "grupos renomeados: use o `slug` (estável); o nome mudou mas o histórico segue no mesmo diretório" }
-          : {}),
+        ...(renomeados.length ? { renomeados } : {}),
+        ...(notas.length ? { nota: notas.join(" ") } : {}),
       });
     } catch (e) {
       return fail(e instanceof Error ? e.message : "falha ao listar grupos");
@@ -507,9 +515,11 @@ server.registerTool(
     description:
       "Lê o histórico de UM chat, grupo ou DM (texto + transcrições já feitas). Pra 'quem está esperando' em todos os chats use " +
       "'caixa_de_entrada'; o que chegou desde a última checagem nos chats com alerta, 'novidades'; um dia inteiro pra resumir, " +
-      "'resumo_do_dia'; achar um termo, 'buscar'. Filtra por data inicial e limita " +
-      "a quantidade. Default: as 50 mais recentes (passe 'limite' maior, ou 'desde', pra ir além) — " +
-      "evita despejar o grupo inteiro quando você só quer o contexto recente. " +
+      "'resumo_do_dia'; achar um termo, 'buscar'. Default: as 50 mais recentes (passe 'limite' maior pra ir além) — " +
+      "evita despejar o grupo inteiro quando você só quer o contexto recente. Com 'desde': as 'limite' primeiras " +
+      "a partir dessa data, em ordem cronológica (desde=X, limite=N = as N msgs em/após X, podendo passar de N pra não cortar " +
+      "msgs com o mesmo horário; pra ler em volta de um " +
+      "resultado de 'buscar', use desde = o timestamp dele). Se truncar, o retorno traz `truncado` e `nota` com como continuar. " +
       "Cada msg traz `timestamp` (UTC) e `hora_brt` (hora de Brasília já convertida) — use a hora_brt " +
       "pra falar de horário com o operador, NÃO leia o UTC como se fosse local. Mídia com texto junto traz " +
       "esse texto em `legenda` (descreve a mídia), não em `texto` (que é msg de texto solta) — assim você " +
@@ -523,13 +533,15 @@ server.registerTool(
           "slug do grupo (de listar_grupos) OU de uma DM: `dm-<55DDDnúmero>` (o número que você já tem, " +
             "só dígitos) ou o jid. Telefone e LID da mesma pessoa são fundidos na leitura.",
         ),
-      desde: z.string().optional().describe("ISO date/datetime; só mensagens a partir daí"),
+      desde: z.string().optional().describe("ISO date/datetime; só mensagens a partir daí (inclusive)"),
       limite: z
         .number()
         .int()
         .positive()
         .optional()
-        .describe("máximo de mensagens (mais recentes); default 50 quando 'desde' também é ausente"),
+        .describe(
+          "máximo de mensagens. Sem 'desde': as mais recentes (default 50). Com 'desde': as primeiras a partir dele, em ordem cronológica",
+        ),
     },
   },
   async ({ grupo, desde, limite }) => {
@@ -541,17 +553,14 @@ server.registerTool(
       const { slug, nota_slug } = await slugDeChat(grupo);
       const notaRename = nota_slug ? { nota_slug } : {};
       const conversa = await mensagensDaConversa(slug);
-      let msgs = conversa.msgs;
-      const totalGrupo = msgs.length;
+      const totalGrupo = conversa.msgs.length;
       const notaFusao =
         conversa.slugs.length > 1
           ? { nota_fusao: `DM lida de ${conversa.slugs.length} slugs da mesma pessoa: ${conversa.slugs.join(", ")}` }
           : {};
-      if (desdeIso) msgs = msgs.filter((m) => m.timestamp >= desdeIso);
-      // Default de 50 só quando nenhum filtro foi dado — senão respeita o que o
-      // agente pediu (desde sem limite traz tudo do período; limite explícito manda).
-      const teto = limite ?? (desdeIso ? undefined : 50);
-      if (teto) msgs = msgs.slice(-teto);
+      // Sem filtro: últimas 50. Com desde: as `limite` primeiras a partir de desde.
+      const recorte = recortarMensagens(conversa.msgs, { desde: desdeIso ?? undefined, limite });
+      const msgs = recorte.msgs;
       const c = await contacts();
       ultimaLeitura.set(slug, Date.now());
       return text({
@@ -559,9 +568,7 @@ server.registerTool(
         ...notaRename,
         ...notaFusao,
         total: msgs.length,
-        ...(msgs.length < totalGrupo && !desde && !limite
-          ? { nota: `mostrando as ${msgs.length} mais recentes de ${totalGrupo}; passe limite/desde p/ mais` }
-          : {}),
+        ...continuacaoDoRecorte(recorte, { desde: desdeIso ?? undefined, totalGrupo }),
         // marcarRajadas agrupa msgs coladas do mesmo remetente (vídeo+texto+áudio
         // numa tacada só ganham o mesmo `rajada` — a IA não mistura assuntos).
         mensagens: marcarRajadas(msgs.map((m) => compact(m, c))),
@@ -578,7 +585,9 @@ server.registerTool(
     description:
       "Busca um texto nas mensagens e transcrições (case and accent insensitive). Sem 'grupo', procura em todos. Retorna os trechos " +
       "que casam (mais recentes primeiro), limitado a 'limite' (default 50) pra não estourar — se " +
-      "truncar, o retorno avisa em 'truncado'. Pra ler a conversa em volta de um resultado, use 'ler_mensagens' com 'desde'.",
+      "truncar, o retorno avisa em 'truncado'. Pra ler a conversa a partir de um resultado, use 'ler_mensagens' com " +
+      "'desde' = o timestamp do resultado e 'limite' (devolve as msgs dali pra frente, em ordem cronológica, " +
+      "começando pelo resultado).",
     inputSchema: {
       texto: z
         .string()
@@ -2118,11 +2127,12 @@ server.registerTool(
       const esperando = c.itens.filter((i) => i.esperando).length;
       // A nuvem traz a saúde do que roda lá; postura e vídeo rodam aqui no MCP.
       const avisos = [...new Set([...(await lerAvisosDeSaude()), ...(c.avisos ?? [])])];
+      const notaLocal = c.total === 0 && !cloudEnabled() ? notaModoLocal({ nuvemConfigurada: false, chats: (await dsListGroups()).length, dataDir: DATA_DIR }) : null;
       return text({
         ...(avisos.length ? { avisos } : {}),
         ...c,
         esperando,
-        ...(c.total === 0 ? { nota: c.modo === "pendentes" ? "Ninguém esperando resposta." : "Nenhum cliente escreveu nesse período." } : {}),
+        ...(c.total === 0 ? { nota: notaLocal ?? (c.modo === "pendentes" ? "Ninguém esperando resposta." : "Nenhum cliente escreveu nesse período.") } : {}),
       });
     } catch (e) {
       return fail(e instanceof Error ? e.message : "falha ao montar a caixa de entrada");

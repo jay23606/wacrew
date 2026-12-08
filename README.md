@@ -130,7 +130,7 @@ Then open `http://localhost:3000/config` to scan the QR code.
 
 <sub>Referral links: you get a discount or credits, and the project earns a commission that helps keep it maintained. On Railway the template sets up the volume, the login and a generated password for you.</sub>
 
-**Other clouds.** Run the prebuilt image `ghcr.io/sumioshi/wacrew` or build the `Dockerfile` on any host with a volume at `/data`. Set `PANEL_USER` and `PANEL_PASS` to protect the panel with login; without them the panel is open, which is only fine on localhost.
+**Other clouds.** Run the prebuilt image `ghcr.io/sumioshi/wacrew` or build the `Dockerfile` on any host with a volume at `/data`. Set `PANEL_USER` and `PANEL_PASS` to protect the panel with login; without them the panel is open, which is only fine on localhost. To reach the panel privately on a Tailscale tailnet, set `TS_AUTHKEY` (and optionally `TS_HOSTNAME`, default `wa-painel`); see `.env.example`.
 
 ## MCP tools
 
