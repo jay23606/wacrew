@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -23,9 +23,13 @@ afterEach(async () => {
 type Resposta = { id?: number; result?: any; error?: unknown };
 
 /** Sobe o servidor, faz initialize + tools/list e devolve as duas respostas. */
-async function subirServidor(env: Record<string, string>): Promise<{ init: Resposta; lista: Resposta }> {
-  const dir = await mkdtemp(join(tmpdir(), "wac-mcp-smoke-"));
-  diretorios.push(dir);
+async function subirServidor(
+  env: Record<string, string>,
+  dirExistente?: string,
+  chamada?: { name: string; arguments: Record<string, unknown> },
+): Promise<{ init: Resposta; lista: Resposta; chamada?: Resposta }> {
+  const dir = dirExistente ?? (await mkdtemp(join(tmpdir(), "wac-mcp-smoke-")));
+  if (!dirExistente) diretorios.push(dir);
   const proc = spawn(process.execPath, [TSX, SERVER], {
     cwd: RAIZ,
     env: {
@@ -90,7 +94,9 @@ async function subirServidor(env: Record<string, string>): Promise<{ init: Respo
     send({ jsonrpc: "2.0", method: "notifications/initialized" });
     send({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
     const lista = await esperar(2);
-    return { init, lista };
+    if (!chamada) return { init, lista };
+    send({ jsonrpc: "2.0", id: 3, method: "tools/call", params: chamada });
+    return { init, lista, chamada: await esperar(3) };
   } finally {
     proc.kill();
   }
@@ -116,5 +122,40 @@ describe("servidor MCP (smoke)", () => {
     expect(instructions).toContain("2 WhatsApps");
     expect(lista.result?.tools).toHaveLength(TOOLS_ESPERADAS);
     expect(Buffer.byteLength(instructions, "utf8")).toBeLessThanOrEqual(LIMITE_INSTRUCTIONS);
+  }, 60_000);
+});
+
+describe("estado_triagem com grupo (ponta a ponta)", () => {
+  it("devolve só as entradas do chat pedido, resolvendo o nome pro slug", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "wac-mcp-triagem-"));
+    diretorios.push(dir);
+    await writeFile(
+      join(dir, ".triage.json"),
+      JSON.stringify({
+        resolved: { "acme-corp": "2026-01-01T00:00:00.000Z", outro: "2026-01-02T00:00:00.000Z" },
+        autonomo: { "acme-corp": true, outro: false },
+        sinaisIgnorados: { "acme-corp|espera": "2026-01-03T00:00:00.000Z", "outro|espera": "2026-01-04T00:00:00.000Z" },
+      }),
+    );
+    const grupos = join(dir, "groups.json");
+    await writeFile(
+      grupos,
+      JSON.stringify([
+        { id: "120363000000000001@g.us", name: "Acme Corp", watch: true, slug: "acme-corp" },
+        { id: "120363000000000002@g.us", name: "Outro", watch: true, slug: "outro" },
+      ]),
+    );
+    const { chamada } = await subirServidor({ WAC_GROUPS_CONFIG: grupos }, dir, {
+      name: "estado_triagem",
+      arguments: { grupo: "Acme Corp" },
+    });
+    const corpo: string = chamada?.result?.content?.[0]?.text ?? "";
+    expect(chamada?.result?.isError).not.toBe(true);
+    expect(corpo).not.toContain("outro");
+    const estado = JSON.parse(corpo);
+    expect(estado.autonomo).toBe(true);
+    expect(estado.resolved).toBe("2026-01-01T00:00:00.000Z");
+    expect(estado.muted).toBeNull();
+    expect(estado.sinaisIgnorados).toEqual({ espera: "2026-01-03T00:00:00.000Z" });
   }, 60_000);
 });

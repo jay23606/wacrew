@@ -57,6 +57,7 @@ import { startOrcaRemoteRelayLoop } from "../lib/orca-relay";
 import { baselineDoChat, carregarBaselinePadrao, contextoDeEscrita, type ContextoEscrita } from "../lib/estilo/contexto";
 import { resumirEstilo } from "../lib/estilo/resumo";
 import { revisar, type Revisao } from "../lib/estilo/revisar";
+import { triagemDoGrupo } from "../lib/triage";
 import { INSTRUCAO_PRIMEIRA_PESSOA, travaAutonoma, travaQueBloqueia, type Trava } from "../lib/estilo/identidade";
 import { horaBrt, instrucaoDeSaudacao, saudacaoDoHorario, saudacaoNaEntrega } from "../lib/estilo/saudacao";
 import { escolherCandidato } from "../lib/estilo/escolher";
@@ -2140,15 +2141,19 @@ server.registerTool(
   "estado_triagem",
   {
     description:
-      "Retorna o estado de triagem inteiro (resolved/muted/notes/lastSeen/copilot/alertar/autonomo/etiquetas/agente/executor) pra " +
+      "Retorna o estado de triagem (resolved/muted/notes/lastSeen/copilot/alertar/autonomo/typos/memorySources/etiquetas/agente/executor/latenciaMaxima/sinaisIgnorados) pra " +
       "IA saber o que já foi tratado, quais chats acompanha (copilot), quais alertam, e o modo de envio " +
-      "de cada um (autonomo: true = envia direto; ausente = confirmar antes). Contrato de cliente não vem aqui: " +
-      "ele fica nas tools dashboard e definir_contrato.",
-    inputSchema: {},
+      "de cada um (autonomo: true = envia direto; ausente = confirmar antes). Com `grupo`, devolve só o valor desse chat em cada chave (null = ausente). " +
+      "Contrato de cliente não vem aqui: ele fica nas tools dashboard e definir_contrato.",
+    inputSchema: {
+      grupo: z.string().optional().describe("slug, nome, jid ou nome novo do chat; omitido = estado inteiro"),
+    },
   },
-  async () => {
+  async ({ grupo }) => {
     try {
-      return text(await dsTriage());
+      const state = await dsTriage();
+      if (!grupo) return text(state);
+      return text(triagemDoGrupo(state, (await slugDeChat(grupo)).slug));
     } catch (e) {
       return fail(e instanceof Error ? e.message : "falha ao ler triagem");
     }

@@ -218,3 +218,32 @@ export async function setSinalIgnorado(chave: string, ignorado: boolean): Promis
   else delete state.sinaisIgnorados[chave];
   await writeJsonAtomic(TRIAGE_FILE, state);
 }
+
+/**
+ * Recorte do estado de triagem para um chat: cada chave vira só o valor desse slug
+ * (ausente = null). `sinaisIgnorados` (chave "slug|tipo") vira { tipo: ISO } do chat.
+ */
+export function triagemDoGrupo(state: TriageState, slug: string): Record<keyof TriageState, unknown> {
+  const sinais: Record<string, string> = {};
+  const prefixo = `${slug}|`;
+  for (const [chave, ts] of Object.entries(state.sinaisIgnorados)) {
+    if (chave.startsWith(prefixo)) sinais[chave.slice(prefixo.length)] = ts;
+  }
+  const pega = <T>(rec: Record<string, T>): T | null => (Object.hasOwn(rec, slug) ? rec[slug] : null);
+  return {
+    resolved: pega(state.resolved),
+    muted: pega(state.muted),
+    notes: pega(state.notes),
+    lastSeen: pega(state.lastSeen),
+    copilot: pega(state.copilot),
+    alertar: pega(state.alertar),
+    autonomo: pega(state.autonomo),
+    typos: pega(state.typos),
+    memorySources: pega(state.memorySources),
+    etiquetas: pega(state.etiquetas),
+    agente: pega(state.agente),
+    executor: pega(state.executor),
+    latenciaMaxima: pega(state.latenciaMaxima),
+    sinaisIgnorados: Object.keys(sinais).length > 0 ? sinais : null,
+  };
+}

@@ -151,3 +151,22 @@ describe('setSinalIgnorado', () => {
     expect(t2.sinaisIgnorados['acme|espera']).toBeUndefined();
   });
 });
+
+describe('triagemDoGrupo', () => {
+  it('devolve só o valor do chat em cada chave, null quando ausente', async () => {
+    const state = {
+      resolved: { acme: '2026-01-01T00:00:00.000Z', outro: '2026-01-02T00:00:00.000Z' },
+      muted: {}, notes: {}, lastSeen: {}, copilot: {}, alertar: {},
+      autonomo: { acme: true, outro: false },
+      typos: {}, memorySources: {}, etiquetas: {}, agente: {}, executor: {},
+      latenciaMaxima: { outro: 60 },
+      sinaisIgnorados: { 'acme|espera': '2026-01-03T00:00:00.000Z', 'outro|espera': '2026-01-04T00:00:00.000Z' },
+    };
+    const r = mod.triagemDoGrupo(state, 'acme');
+    expect(r.autonomo).toBe(true);
+    expect(r.resolved).toBe('2026-01-01T00:00:00.000Z');
+    expect(r.latenciaMaxima).toBeNull();
+    expect(r.sinaisIgnorados).toEqual({ espera: '2026-01-03T00:00:00.000Z' });
+    expect(Object.keys(r)).toHaveLength(14);
+  });
+});
