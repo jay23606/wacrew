@@ -33,6 +33,7 @@ import { ErroAntiFlood } from "../lib/anti-flood-feedback";
 import { comConta, contaAtiva, contas } from "../lib/contas";
 import { casaMensagemBusca, normalizarBusca } from "../lib/busca";
 import { compact } from "../lib/context";
+import { dataIsoUtc } from "../lib/data-iso";
 import { type MessageView } from "../lib/data";
 import { ensureLocalMedia } from "../lib/cloud-media";
 import { extractDocumentText } from "../lib/documents";
@@ -51,7 +52,7 @@ import { mediaPathPorId, transcribe, transcribeBatch } from "../lib/transcribe";
 import { assistirVideo } from "../lib/assistir-video";
 import { continuacaoDoRecorte, recortarMensagens } from "../lib/recorte-mensagens";
 import { anotarSaude, lerAvisosDeSaude } from "../lib/saude-ia";
-import { ultimaMidiaPath } from "../lib/ultima-midia";
+import { conteudoDeMidia, escolherMidia } from "../lib/ultima-midia";
 import { selectNew } from "../lib/novidades";
 import { startOrcaRemoteRelayLoop } from "../lib/orca-relay";
 import { baselineDoChat, carregarBaselinePadrao, contextoDeEscrita, type ContextoEscrita } from "../lib/estilo/contexto";
@@ -297,12 +298,20 @@ async function resolverMidia(
   grupo: string,
   mediaPath: string | undefined,
   tipos: readonly string[],
-): Promise<{ path: string } | { erro: string }> {
-  if (mediaPath) return { path: mediaPath };
-  const ultima = ultimaMidiaPath((await mensagensDaConversa(grupo)).msgs, tipos);
-  return ultima
-    ? { path: ultima }
-    : { erro: `nenhuma mídia (${tipos.join("/")}) encontrada em "${grupo}"` };
+): Promise<{ path: string; msg: MessageView | null } | { erro: string }> {
+  if (mediaPath) {
+    // Com path explícito a leitura só enriquece id/hora: se falhar, segue sem eles, mas avisa no stderr.
+    let msgs: MessageView[] = [];
+    try {
+      msgs = (await mensagensDaConversa(grupo)).msgs;
+    } catch (e) {
+      process.stderr.write(`[whatsapp-mcp] sem id/hora da mídia em "${grupo}": ${e instanceof Error ? e.message : e}\n`);
+    }
+    return escolherMidia(msgs, mediaPath, tipos) ?? { erro: `mídia "${mediaPath}" inválida` };
+  }
+  // Sem path, a leitura é a própria busca: se falhar, o erro real sobe.
+  const r = escolherMidia((await mensagensDaConversa(grupo)).msgs, undefined, tipos);
+  return r ?? { erro: `nenhuma mídia (${tipos.join("/")}) encontrada em "${grupo}"` };
 }
 
 /**
@@ -546,6 +555,8 @@ server.registerTool(
   },
   async ({ grupo, desde, limite }) => {
     try {
+      const desdeIso = desde === undefined ? undefined : dataIsoUtc(desde);
+      if (desde !== undefined && desdeIso === null) return fail("desde precisa ser uma data ISO");
       // Canonicaliza: se o agente passou nome/jid/slug-do-nome-novo de um grupo
       // renomeado, lê do diretório estável em vez de falhar num dir vazio.
       const { slug, nota_slug } = await slugDeChat(grupo);
@@ -557,7 +568,7 @@ server.registerTool(
           ? { nota_fusao: `DM lida de ${conversa.slugs.length} slugs da mesma pessoa: ${conversa.slugs.join(", ")}` }
           : {};
       // Sem filtro: últimas 50. Com desde: as `limite` primeiras a partir de desde.
-      const recorte = recortarMensagens(conversa.msgs, { desde, limite });
+      const recorte = recortarMensagens(conversa.msgs, { desde: desdeIso ?? undefined, limite });
       const msgs = recorte.msgs;
       const c = await contacts();
       ultimaLeitura.set(slug, Date.now());
@@ -566,7 +577,7 @@ server.registerTool(
         ...notaRename,
         ...notaFusao,
         total: msgs.length,
-        ...continuacaoDoRecorte(recorte, { desde, totalGrupo }),
+        ...continuacaoDoRecorte(recorte, { desde: desdeIso ?? undefined, totalGrupo }),
         // marcarRajadas agrupa msgs coladas do mesmo remetente (vídeo+texto+áudio
         // numa tacada só ganham o mesmo `rajada` — a IA não mistura assuntos).
         mensagens: marcarRajadas(msgs.map((m) => compact(m, c))),
@@ -676,7 +687,14 @@ server.registerTool(
       // transcrever_lote). Pula os que só estão na nuvem e limita por chamada pra
       // não pendurar a chamada baixando/transcrevendo dezenas em série.
       const pend = pendingMedia((await mensagensDaConversa(grupo)).msgs);
-      if (!pend.length) return text("Nenhum áudio/vídeo pendente de transcrição.");
+      if (!pend.length)
+        return text({
+          ...nota,
+          pendentes: 0,
+          transcritos: 0,
+          textos: [],
+          nota: "Nenhum áudio/vídeo pendente de transcrição.",
+        });
       const { textos, restantes, emCache } = await transcribeBatch(grupo, pend);
       return text({
         ...nota,
@@ -768,10 +786,11 @@ server.registerTool(
       const buf = await readFile(await ensureLocalMedia(r.path));
       const mimeType = IMAGE_MIME[extname(r.path).toLowerCase()] ?? "image/jpeg";
       return {
-        content: [
-          { type: "image" as const, data: buf.toString("base64"), mimeType },
-          ...(nota_slug ? [{ type: "text" as const, text: nota_slug }] : []),
-        ],
+        content: conteudoDeMidia(
+          [{ type: "image" as const, data: buf.toString("base64"), mimeType }],
+          r,
+          nota_slug,
+        ),
       };
     } catch (e) {
       return fail(e instanceof Error ? e.message : "falha ao ler imagem");
@@ -860,10 +879,11 @@ server.registerTool(
       const imgs = await sampleVideoFrames(await ensureLocalMedia(r.path), frames ?? 3);
       if (!imgs.length) return fail("não consegui extrair frames (ffmpeg disponível?)");
       return {
-        content: [
-          ...imgs.map((data) => ({ type: "image" as const, data, mimeType: "image/jpeg" })),
-          ...(nota_slug ? [{ type: "text" as const, text: nota_slug }] : []),
-        ],
+        content: conteudoDeMidia(
+          imgs.map((data) => ({ type: "image" as const, data, mimeType: "image/jpeg" })),
+          r,
+          nota_slug,
+        ),
       };
     } catch (e) {
       return fail(e instanceof Error ? e.message : "falha ao ler vídeo");
@@ -1746,7 +1766,8 @@ server.registerTool(
   },
   async ({ grupo, ate }) => {
     try {
-      const iso = ate ?? new Date().toISOString();
+      const iso = ate === undefined ? new Date().toISOString() : dataIsoUtc(ate);
+      if (iso === null) return fail("ate precisa ser uma data ISO");
       await dsSetResolved(grupo, iso);
       return ok({ grupo, ate: iso }, `Grupo "${grupo}" marcado como resolvido até ${iso}.`);
     } catch (e) {
@@ -2229,7 +2250,7 @@ server.registerTool(
         convidados,
         meet,
       });
-      return text({ criado: resumoParaIa(ev) });
+      return ok({ criado: resumoParaIa(ev) }, "Evento criado no Google Agenda.");
     } catch (e) {
       return fail(e instanceof Error ? e.message : "falha ao criar o evento");
     }
@@ -2269,7 +2290,7 @@ server.registerTool(
         convidados,
         meet,
       });
-      return text({ editado: resumoParaIa(ev) });
+      return ok({ editado: resumoParaIa(ev) }, "Evento editado no Google Agenda.");
     } catch (e) {
       return fail(e instanceof Error ? e.message : "falha ao editar o evento");
     }
@@ -2290,7 +2311,7 @@ server.registerTool(
   async ({ agenda, id }) => {
     try {
       await dsAgendaApagar(agenda, id);
-      return text({ ok: true, apagado: id });
+      return ok({ apagado: id }, "Evento apagado do Google Agenda.");
     } catch (e) {
       return fail(e instanceof Error ? e.message : "falha ao apagar o evento");
     }
