@@ -138,18 +138,41 @@ function parseOutboundMedia(
   }
 }
 
+/** JSON inválido ou malformado no corpo: vira 400. */
+class BadRequest extends Error {}
+/** Corpo acima do limite: vira 413. */
+class PayloadTooLarge extends Error {}
+
+const LIMITE_JSON_BYTES = 1_000_000;
+
+/** Status HTTP de um erro de handler: 400/413 pros erros de corpo, `padrao` pro resto. */
+function statusDeErro(err: unknown, padrao: number): number {
+  if (err instanceof PayloadTooLarge) return 413;
+  if (err instanceof BadRequest) return 400;
+  return padrao;
+}
+
 function readJson(req: import('node:http').IncomingMessage): Promise<unknown> {
   return new Promise((resolve, reject) => {
-    let raw = '';
-    req.on('data', (chunk) => {
-      raw += chunk;
-      if (raw.length > 1_000_000) reject(new Error('payload muito grande'));
+    const partes: Buffer[] = [];
+    let bytes = 0;
+    req.on('data', (chunk: Buffer) => {
+      bytes += chunk.length;
+      if (bytes > LIMITE_JSON_BYTES) {
+        // Para de acumular: o corpo é descartado e a resposta 413 fecha a conexão.
+        req.removeAllListeners('data');
+        req.removeAllListeners('end');
+        reject(new PayloadTooLarge('payload muito grande'));
+        return;
+      }
+      partes.push(chunk);
     });
     req.on('end', () => {
+      const raw = Buffer.concat(partes).toString('utf8');
       try {
         resolve(raw ? JSON.parse(raw) : {});
       } catch {
-        reject(new Error('JSON inválido'));
+        reject(new BadRequest('JSON inválido'));
       }
     });
     req.on('error', reject);
@@ -227,7 +250,10 @@ export function startControlServer(
   const resolverJid = criarResolvedorDeJid((numero) => gateway.checkNumber(numero));
   const atender = (req: IncomingMessage, res: ServerResponse) => {
     const json = (code: number, body: unknown) => {
-      res.writeHead(code, { 'content-type': 'application/json' });
+      res.writeHead(code, {
+        'content-type': 'application/json',
+        ...(code === 413 ? { connection: 'close' } : {}),
+      });
       res.end(JSON.stringify(body));
     };
     /** Anti-flood: true = pode enviar; false = já respondeu 429 com o motivo. */
@@ -322,7 +348,9 @@ export function startControlServer(
           logger.info({ exists: result.exists }, '🔎 Número verificado via API de controle.');
           json(200, result);
         })
-        .catch((err) => json(500, { error: err instanceof Error ? err.message : 'erro' }));
+        .catch((err) =>
+          json(statusDeErro(err, 500), { error: err instanceof Error ? err.message : 'erro' }),
+        );
       return;
     }
 
@@ -337,7 +365,9 @@ export function startControlServer(
       }
       readRecentMessages(env.DATA_DIR, slug, 30)
         .then((messages) => json(200, { messages }))
-        .catch((err) => json(500, { error: err instanceof Error ? err.message : 'erro' }));
+        .catch((err) =>
+          json(statusDeErro(err, 500), { error: err instanceof Error ? err.message : 'erro' }),
+        );
       return;
     }
 
@@ -384,7 +414,9 @@ export function startControlServer(
             await unlink(tmpPath).catch(() => {});
           }
         })
-        .catch((err) => json(500, { error: err instanceof Error ? err.message : 'erro' }));
+        .catch((err) =>
+          json(statusDeErro(err, 500), { error: err instanceof Error ? err.message : 'erro' }),
+        );
       return;
     }
 
@@ -505,9 +537,15 @@ export function startControlServer(
           json(200, { ok: true });
         })
         .catch((err) =>
-          json(err instanceof RecusaEnvio || err instanceof NumeroInexistente ? 400 : 500, {
-            error: err instanceof Error ? err.message : 'erro',
-          }),
+          json(
+            statusDeErro(
+              err,
+              err instanceof RecusaEnvio || err instanceof NumeroInexistente ? 400 : 500,
+            ),
+            {
+              error: err instanceof Error ? err.message : 'erro',
+            },
+          ),
         );
       return;
     }
@@ -566,7 +604,9 @@ export function startControlServer(
           );
           json(200, { ok: true, cancelado: true, ticket: t.id, enviados: t.enviados });
         })
-        .catch((err) => json(400, { error: err instanceof Error ? err.message : 'erro' }));
+        .catch((err) =>
+          json(statusDeErro(err, 400), { error: err instanceof Error ? err.message : 'erro' }),
+        );
       return;
     }
 
@@ -591,7 +631,9 @@ export function startControlServer(
           if (liberados.length) logger.info({ liberados }, '🚦 Anti-flood liberado pela API.');
           json(200, { ok: true, liberados, bloqueados: antiFlood.bloqueados() });
         })
-        .catch((err) => json(400, { error: err instanceof Error ? err.message : 'erro' }));
+        .catch((err) =>
+          json(statusDeErro(err, 400), { error: err instanceof Error ? err.message : 'erro' }),
+        );
       return;
     }
 
@@ -623,7 +665,7 @@ export function startControlServer(
           });
         })
         .catch((err) =>
-          json(err instanceof NumeroInexistente ? 400 : 500, {
+          json(statusDeErro(err, err instanceof NumeroInexistente ? 400 : 500), {
             error: err instanceof Error ? err.message : 'erro',
           }),
         );
@@ -642,7 +684,9 @@ export function startControlServer(
           logger.info({ jid, emoji }, '👍 Reação enviada via API de controle.');
           json(200, { ok: true });
         })
-        .catch((err) => json(500, { error: err instanceof Error ? err.message : 'erro' }));
+        .catch((err) =>
+          json(statusDeErro(err, 500), { error: err instanceof Error ? err.message : 'erro' }),
+        );
       return;
     }
 
@@ -658,7 +702,9 @@ export function startControlServer(
           logger.info({ jid, msgId }, '✏️  Mensagem editada via API de controle.');
           json(200, { ok: true });
         })
-        .catch((err) => json(500, { error: err instanceof Error ? err.message : 'erro' }));
+        .catch((err) =>
+          json(statusDeErro(err, 500), { error: err instanceof Error ? err.message : 'erro' }),
+        );
       return;
     }
 
@@ -674,7 +720,9 @@ export function startControlServer(
           logger.info('👤 Nome do perfil atualizado via API de controle.');
           json(200, { ok: true });
         })
-        .catch((err) => json(500, { error: err instanceof Error ? err.message : 'erro' }));
+        .catch((err) =>
+          json(statusDeErro(err, 500), { error: err instanceof Error ? err.message : 'erro' }),
+        );
       return;
     }
 
@@ -690,7 +738,9 @@ export function startControlServer(
           logger.info('💬 Recado do perfil atualizado via API de controle.');
           json(200, { ok: true });
         })
-        .catch((err) => json(500, { error: err instanceof Error ? err.message : 'erro' }));
+        .catch((err) =>
+          json(statusDeErro(err, 500), { error: err instanceof Error ? err.message : 'erro' }),
+        );
       return;
     }
 
@@ -714,7 +764,9 @@ export function startControlServer(
           logger.info('🖼️  Foto do perfil atualizada via API de controle.');
           json(200, { ok: true });
         })
-        .catch((err) => json(500, { error: err instanceof Error ? err.message : 'erro' }));
+        .catch((err) =>
+          json(statusDeErro(err, 500), { error: err instanceof Error ? err.message : 'erro' }),
+        );
       return;
     }
 
