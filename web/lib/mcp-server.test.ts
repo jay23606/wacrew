@@ -22,8 +22,11 @@ afterEach(async () => {
 
 type Resposta = { id?: number; result?: any; error?: unknown };
 
-/** Sobe o servidor, faz initialize + tools/list e devolve as duas respostas. */
-async function subirServidor(env: Record<string, string>): Promise<{ init: Resposta; lista: Resposta }> {
+/** Sobe o servidor, faz initialize + tools/list (e, se pedido, uma tools/call) e devolve as respostas. */
+async function subirServidor(
+  env: Record<string, string>,
+  chamada?: { name: string; arguments: Record<string, unknown> },
+): Promise<{ init: Resposta; lista: Resposta; chamada?: Resposta }> {
   const dir = await mkdtemp(join(tmpdir(), "wac-mcp-smoke-"));
   diretorios.push(dir);
   const proc = spawn(process.execPath, [TSX, SERVER], {
@@ -90,7 +93,9 @@ async function subirServidor(env: Record<string, string>): Promise<{ init: Respo
     send({ jsonrpc: "2.0", method: "notifications/initialized" });
     send({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
     const lista = await esperar(2);
-    return { init, lista };
+    if (!chamada) return { init, lista };
+    send({ jsonrpc: "2.0", id: 3, method: "tools/call", params: chamada });
+    return { init, lista, chamada: await esperar(3) };
   } finally {
     proc.kill();
   }
@@ -116,5 +121,16 @@ describe("servidor MCP (smoke)", () => {
     expect(instructions).toContain("2 WhatsApps");
     expect(lista.result?.tools).toHaveLength(TOOLS_ESPERADAS);
     expect(Buffer.byteLength(instructions, "utf8")).toBeLessThanOrEqual(LIMITE_INSTRUCTIONS);
+  }, 60_000);
+
+  it("transcrever sem nada pendente devolve JSON no formato de lote", async () => {
+    const { chamada } = await subirServidor(
+      {},
+      { name: "transcrever", arguments: { grupo: "chat-vazio" } },
+    );
+    const texto: string = chamada?.result?.content?.[0]?.text ?? "";
+    const payload = JSON.parse(texto);
+    expect(payload).toMatchObject({ pendentes: 0, transcritos: 0, textos: [] });
+    expect(typeof payload.nota).toBe("string");
   }, 60_000);
 });
