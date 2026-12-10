@@ -30,7 +30,7 @@ import pacoteMcp from "../../packages/mcp/package.json";
 // arquivo roda sob tsx (fora do Next), que não resolve os paths do tsconfig —
 // o alias passa no tsc e no next build e só quebra na hora de subir o MCP.
 import { ErroAntiFlood } from "../lib/anti-flood-feedback";
-import { comConta, contaAtiva, contas } from "../lib/contas";
+import { comConta, contaAtiva, contas, erroDeContas } from "../lib/contas";
 import { casaMensagemBusca, normalizarBusca } from "../lib/busca";
 import { compact } from "../lib/context";
 import { dataIsoUtc } from "../lib/data-iso";
@@ -324,6 +324,16 @@ async function resolverMidia(
 const VOZ = skillDeVoz();
 
 const CONTAS = contas();
+// Erro de formato em WAC_CLOUD_URL / WAC_CONTAS: as ferramentas recusam com ele em vez de
+// responder com dados vazios de um diretório local.
+const ERRO_CONTAS = erroDeContas();
+process.stderr.write(
+  ERRO_CONTAS
+    ? `[whatsapp-mcp] config inválida, ferramentas recusadas: ${ERRO_CONTAS}\n`
+    : CONTAS[0]
+      ? `[whatsapp-mcp] remote: ${CONTAS[0].url}\n`
+      : `[whatsapp-mcp] local: ${DATA_DIR}\n`,
+);
 
 const INSTRUCTIONS_BASE = [
   "Coletor de WhatsApp: ler histórico, acompanhar chats e responder por eles.",
@@ -428,21 +438,24 @@ export function novoServidor(somenteLeitura = false): McpServer {
  * opcional `conta` e roda com aquela conta ativa: o acesso à nuvem lê dela. Com uma conta
  * só, nada muda no schema.
  */
-if (CONTAS.length > 1) {
+if (CONTAS.length > 1 || ERRO_CONTAS) {
   const nomes = CONTAS.map((c) => c.nome) as [string, ...string[]];
   const original = server.registerTool.bind(server) as (...args: unknown[]) => unknown;
   type Config = { inputSchema?: Record<string, unknown> } & Record<string, unknown>;
   type Handler = (args: Record<string, unknown>, extra: unknown) => unknown;
   (server as unknown as { registerTool: (...args: unknown[]) => unknown }).registerTool = (...args: unknown[]) => {
     const [nome, config, handler] = args as [unknown, Config, Handler];
-    const inputSchema = {
-      ...(config.inputSchema ?? {}),
-      conta: z
-        .enum(nomes)
-        .optional()
-        .describe(`Qual WhatsApp usar (${nomes.join(", ")}). Sem isso, "${nomes[0]}".`),
-    };
+    const inputSchema = CONTAS.length > 1
+      ? {
+          ...(config.inputSchema ?? {}),
+          conta: z
+            .enum(nomes)
+            .optional()
+            .describe(`Qual WhatsApp usar (${nomes.join(", ")}). Sem isso, "${nomes[0]}".`),
+        }
+      : config.inputSchema;
     const comContaHandler = (args: Record<string, unknown>, extra: unknown) => {
+      if (ERRO_CONTAS) return fail(ERRO_CONTAS);
       const { conta, ...resto } = (args ?? {}) as Record<string, unknown> & { conta?: string };
       return comConta(conta, () => handler(resto, extra));
     };

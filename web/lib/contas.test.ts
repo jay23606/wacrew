@@ -47,6 +47,14 @@ describe('lerContas', () => {
   });
 });
 
+describe('erros de configuração', () => {
+  it('URL sem https:// acusa WAC_CLOUD_URL e o formato esperado', () => {
+    expect(() => lerContas({ WAC_CLOUD_URL: 'panel.example.com', WAC_CLOUD_USER: 'admin', WAC_CLOUD_PASS: 's3nha' })).toThrow(
+      /WAC_CLOUD_URL.*https:\/\//,
+    );
+  });
+});
+
 describe('comConta', () => {
   it('troca a conta ativa só dentro da chamada, inclusive depois de await', async () => {
     process.env.WAC_CLOUD_URL = 'https://a.exemplo.com pessoal=https://u:p@b.exemplo.com';
