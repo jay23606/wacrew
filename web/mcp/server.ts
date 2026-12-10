@@ -487,6 +487,8 @@ function ok(fields: Record<string, unknown>, msg: string) {
 server.registerTool(
   "listar_grupos",
   {
+    title: "List chats and groups",
+    annotations: { readOnlyHint: true },
     description:
       "Lista os chats coletados, grupos e DMs (slug, nome, nº de mensagens, data da última), mais os grupos monitorados " +
       "e os renomeados. Comece por aqui: o slug é o identificador que as outras ferramentas pedem. A conta pode ter " +
@@ -534,6 +536,8 @@ server.registerTool(
 server.registerTool(
   "ler_mensagens",
   {
+    title: "Read chat messages",
+    annotations: { readOnlyHint: true },
     description:
       "Lê o histórico de UM chat, grupo ou DM (texto + transcrições já feitas). Pra 'quem está esperando' em todos os chats use " +
       "'caixa_de_entrada'; o que chegou desde a última checagem nos chats com alerta, 'novidades'; um dia inteiro pra resumir, " +
@@ -604,6 +608,8 @@ server.registerTool(
 server.registerTool(
   "buscar",
   {
+    title: "Search messages",
+    annotations: { readOnlyHint: true },
     description:
       "Busca um texto nas mensagens e transcrições (case and accent insensitive). Sem 'grupo', procura em todos. Retorna os trechos " +
       "que casam (mais recentes primeiro), limitado a 'limite' (default 50) pra não estourar — se " +
@@ -661,6 +667,8 @@ server.registerTool(
 server.registerTool(
   "transcrever",
   {
+    title: "Transcribe media",
+    annotations: { readOnlyHint: true },
     description:
       "Transcreve áudio/vídeo e devolve o texto; reusa cache. Backend: MLX local (Mac Apple Silicon), OpenRouter STT (nuvem, requer OPENROUTER_API_KEY) ou whisper.cpp (local, requer ffmpeg e WAC_WHISPERCPP_MODEL). Padrão: MLX no Mac Apple Silicon, OpenRouter nos demais sistemas. Configure com TRANSCRIBE_BACKEND. " +
       "UMA mídia específica: passe `mediaPath` (campo 'midia' de ler_mensagens) OU `id` (campo 'id' " +
@@ -730,6 +738,8 @@ server.registerTool(
 server.registerTool(
   "resumo_do_dia",
   {
+    title: "Daily summary",
+    annotations: { readOnlyHint: true },
     description:
       "Devolve TODAS as mensagens de um chat num dia (texto + transcrições, transcrevendo os áudios que faltam) pra você resumir. " +
       "Default: hoje (data em Brasília). Pras mensagens recentes sem recorte por dia, use 'ler_mensagens'.",
@@ -780,6 +790,8 @@ const IMAGE_MIME: Record<string, string> = {
 server.registerTool(
   "ver_imagem",
   {
+    title: "View image",
+    annotations: { readOnlyHint: true },
     description:
       "Mostra de fato uma imagem (print/screenshot/sticker) de um grupo para a IA enxergar. Use quando precisar entender o conteúdo visual — ex.: print de um bug que o cliente mandou. " +
       "Sem mediaPath, mostra a ÚLTIMA imagem/figurinha do grupo (atalho pra 'vê a imagem que acabou de chegar', sem precisar de ler_mensagens antes).",
@@ -864,6 +876,8 @@ async function sampleVideoFrames(absPath: string, count: number): Promise<string
 server.registerTool(
   "ver_video",
   {
+    title: "View video frames",
+    annotations: { readOnlyHint: true },
     description:
       "Tira alguns quadros (imagens paradas) de um vídeo ou GIF do chat, sem áudio e sem custo (ffmpeg local). " +
       "Use pra GIF/meme ou pra uma olhada rápida no visual. Não ouve nada: pra entender o que é mostrado E falado " +
@@ -907,6 +921,8 @@ server.registerTool(
 server.registerTool(
   "assistir_video",
   {
+    title: "Watch video",
+    annotations: { readOnlyHint: true },
     description:
       "Assiste um vídeo inteiro com o Gemini (imagem e áudio juntos) e devolve o que aparece e o que é falado, com tempos MM:SS. " +
       "Diferente de 'ver_video', que só tira quadros sem som. " +
@@ -955,6 +971,8 @@ server.registerTool(
 server.registerTool(
   "ler_documento",
   {
+    title: "Read document",
+    annotations: { readOnlyHint: true },
     description:
       "Lê o conteúdo de texto de um documento que o cliente mandou (PDF, .docx, .txt, .csv...). Use quando precisar entender o que diz um arquivo recebido — ex.: contrato, orçamento, planilha exportada. " +
       "Se vier 'note' avisando que não há texto extraível (PDF escaneado), tente 'ver_imagem' no mesmo arquivo. " +
@@ -983,6 +1001,8 @@ server.registerTool(
 server.registerTool(
   "listar_contatos",
   {
+    title: "List contacts",
+    annotations: { readOnlyHint: true },
     description:
       "Acha QUEM é quem: nome, papel (me = você, team = seu time, client = cliente), jid de DM e o " +
       "slug da DM pronto pra ler_mensagens. Telefone e LID da mesma pessoa vêm numa linha só. " +
@@ -1062,6 +1082,8 @@ async function resolveDestino(
 server.registerTool(
   "preparar_resposta",
   {
+    title: "Prepare reply",
+    annotations: { readOnlyHint: true },
     description:
       "Passo 1 de 2 do envio: chame ANTES de escrever qualquer mensagem pra um chat (não recebe texto). Devolve o que a conta já usou nas últimas 5 mensagens " +
       "ali (aberturas, verbos, pontuação, tamanhos), o estado da conversa (ativa/fria, o que o cliente deixou em " +
@@ -1122,6 +1144,8 @@ server.registerTool(
 server.registerTool(
   "revisar_texto",
   {
+    title: "Review text",
+    annotations: { readOnlyHint: true },
     description:
       "Passo 2 de 2 do envio: revisa um rascunho JÁ ESCRITO, sem enviar (o contexto antes de escrever vem de 'preparar_resposta'). " +
       "Confere repetição contra as últimas mensagens do chat, dois-pontos e outros tells, " +
@@ -1155,6 +1179,8 @@ server.registerTool(
 server.registerTool(
   "responder",
   {
+    title: "Send message",
+    annotations: { readOnlyHint: false, openWorldHint: true },
     description:
       "Envia uma mensagem de texto no WhatsApp — para um GRUPO (slug/nome/jid) ou um CONTATO em DM " +
       "(`dm-<55DDDnúmero>`). PRIMEIRO CONTATO funciona: o número NÃO precisa estar em listar_contatos nem ter " +
@@ -1485,6 +1511,8 @@ server.registerTool(
 server.registerTool(
   "responder_midia",
   {
+    title: "Send media",
+    annotations: { readOnlyHint: false, openWorldHint: true },
     description:
       "Envia um arquivo para um grupo no WhatsApp: imagem com legenda, documento/PDF, áudio (nota de voz) ou vídeo. " +
       "REGRA: só chame DEPOIS de confirmar com o usuário o destinatário e o arquivo. Se houver legenda (caption), o texto deve passar pela skill de voz do operador e ser confirmado, igual ao 'responder'. " +
@@ -1526,6 +1554,8 @@ server.registerTool(
 server.registerTool(
   "cancelar_envio",
   {
+    title: "Cancel scheduled send",
+    annotations: { readOnlyHint: false },
     description:
       "Cancela uma entrega humanizada AGENDADA ou EM ANDAMENTO: o balão que ainda não saiu não sai; " +
       "o que já saiu fica. Use na hora, SEM confirmar, quando o operador disser 'cancela'/'para'/'não manda'. " +
@@ -1562,6 +1592,8 @@ server.registerTool(
 server.registerTool(
   "liberar_anti_flood",
   {
+    title: "Release anti-flood block",
+    annotations: { readOnlyHint: false },
     description:
       "Libera o envio automático num chat que o anti-flood bloqueou (recusa com regra 'bloqueado'). " +
       "Use quando o operador pedir, ou quando a recusa 'bloqueado' chegar e você tiver algo legítimo a responder: " +
@@ -1609,6 +1641,8 @@ server.registerTool(
 server.registerTool(
   "status_envio",
   {
+    title: "Check send status",
+    annotations: { readOnlyHint: true },
     description:
       "Estado de uma entrega humanizada: por chat (grupo) ou por ticket. Devolve estado (agendado/entregando/" +
       "entregue/cancelado/interrompido), motivo, balões enviados/total e previsão. Use depois do 'responder' pra saber se " +
@@ -1640,6 +1674,8 @@ server.registerTool(
 server.registerTool(
   "editar_mensagem",
   {
+    title: "Edit message",
+    annotations: { readOnlyHint: false, openWorldHint: true },
     description:
       "Edita uma mensagem JÁ ENVIADA por você/pela IA (o WhatsApp marca 'editada'). Use pra corrigir " +
       "erro ou atualizar info numa msg recente. Só funciona em mensagem PRÓPRIA (fromMe) — ATENÇÃO: " +
@@ -1675,6 +1711,8 @@ server.registerTool(
 server.registerTool(
   "reagir",
   {
+    title: "React to message",
+    annotations: { readOnlyHint: false, openWorldHint: true },
     description:
       "Reage com um emoji a uma mensagem (👍, ❤️, 😂...). Às vezes a resposta humana é SÓ uma reação — " +
       "prefira isso a um balão de 'ok!' quando couber. Emoji vazio ('') REMOVE a reação. O msgId vem do " +
@@ -1720,6 +1758,8 @@ server.registerTool(
 server.registerTool(
   "editar_perfil",
   {
+    title: "Edit profile",
+    annotations: { readOnlyHint: false, openWorldHint: true },
     description:
       "Edita o PERFIL do WhatsApp do operador: nome, recado/'sobre' (status) e/ou foto. " +
       "Passe só os campos que quer mudar. 'foto' é caminho absoluto de imagem OU o mediaPath de uma mensagem recebida. " +
@@ -1765,6 +1805,8 @@ server.registerTool(
 server.registerTool(
   "marcar_resolvido",
   {
+    title: "Mark resolved",
+    annotations: { readOnlyHint: false },
     description:
       "Tira um chat (grupo ou DM) da fila de pendências marcando-o como resolvido até um momento: mensagem de cliente que " +
       "chegar DEPOIS faz ele voltar pra fila. Não envia nada nem avisa o cliente. Sem 'ate', usa agora. Pra parar de alertar " +
@@ -1792,6 +1834,8 @@ server.registerTool(
 server.registerTool(
   "silenciar_grupo",
   {
+    title: "Mute group",
+    annotations: { readOnlyHint: false },
     description:
       "Silencia (true) ou reativa (false) um chat, grupo ou DM: as mensagens continuam sendo coletadas e lidas, mas o chat " +
       "sai da fila de pendências e não alerta. Use em grupo de aviso ou conversa que não pede resposta. Reversível. Pra tirar " +
@@ -1814,6 +1858,8 @@ server.registerTool(
 server.registerTool(
   "anotar",
   {
+    title: "Add note",
+    annotations: { readOnlyHint: false },
     description:
       "Grava a nota livre (mini-CRM) de um chat, SUBSTITUINDO a anterior por inteiro: pra acrescentar, leia antes com " +
       "'ler_notas'. Use pra contexto que não está nas mensagens (combinados, contatos, preferências do cliente). " +
@@ -1836,6 +1882,8 @@ server.registerTool(
 server.registerTool(
   "ler_notas",
   {
+    title: "Read notes",
+    annotations: { readOnlyHint: true },
     description: "Lê as notas livres (mini-CRM) gravadas com 'anotar'. Com 'grupo', só a daquele chat; sem, todas. Só lê.",
     inputSchema: {
       grupo: z.string().optional().describe("slug para restringir a um grupo"),
@@ -1858,6 +1906,8 @@ server.registerTool(
 server.registerTool(
   "alertar_chat",
   {
+    title: "Alert operator",
+    annotations: { readOnlyHint: false },
     description:
       "Liga/desliga a NOTIFICAÇÃO NO MAC (pro humano) quando chega mensagem de cliente num chat — " +
       "grupo OU DM — por slug. NÃO acorda o agente nem faz o Claude reagir sozinho: é só um aviso de " +
@@ -1882,6 +1932,8 @@ server.registerTool(
 server.registerTool(
   "definir_modo",
   {
+    title: "Set send mode",
+    annotations: { readOnlyHint: false },
     description:
       "Define se um chat está em modo AUTÔNOMO (a IA envia sem confirmar) ou CONFIRMAR (default: a IA " +
       "mostra o texto e espera OK do operador antes de enviar). Persiste por chat — você liga uma vez e " +
@@ -1945,6 +1997,8 @@ server.registerTool(
 server.registerTool(
   "novidades",
   {
+    title: "What's new",
+    annotations: { readOnlyHint: false },
     description:
       "Puxa as mensagens novas dos chats marcados com alerta desde a última vez que você viu, e marca como visto. " +
       "Pra ver quem espera em todos os chats sem marcar nada, use 'caixa_de_entrada'. " +
@@ -2009,6 +2063,8 @@ server.registerTool(
 server.registerTool(
   "etiquetar",
   {
+    title: "Tag chat",
+    annotations: { readOnlyHint: false },
     description:
       "Define as ETIQUETAS de um chat (empresa/contrato/pessoal — ex.: 'Empresa A', 'Freelance'). " +
       "É o rótulo que diz de qual contexto de trabalho aquele grupo/contato é — use pra saber COM QUEM " +
@@ -2034,6 +2090,8 @@ server.registerTool(
 server.registerTool(
   "definir_contrato",
   {
+    title: "Set contract",
+    annotations: { readOnlyHint: false },
     description:
       "Define o estado comercial de um chat: estado (ativo/encerrado/pausado/sem), início e fim (YYYY-MM-DD), " +
       "valor mensal e nota. Só os campos passados mudam. O dashboard cruza isso com a atividade pra apontar " +
@@ -2068,6 +2126,8 @@ server.registerTool(
 server.registerTool(
   "registrar_feature",
   {
+    title: "Register delivered feature",
+    annotations: { readOnlyHint: false },
     description:
       "Registra uma funcionalidade ENTREGUE pra um cliente (chame ao concluir uma entrega). Alimenta o contador " +
       "de entregas por cliente do dashboard. Se passar `ref` (URL do PR/issue) e ela já estiver registrada NESTE " +
@@ -2095,6 +2155,8 @@ server.registerTool(
 server.registerTool(
   "dashboard",
   {
+    title: "Dashboard",
+    annotations: { readOnlyHint: true },
     description:
       "Visão de negócio por cliente: atividade 30 d, contrato, entregas 30 d/total, mensagens e valor por entrega, " +
       "e SINAIS (encerrado-ativo, sem-contrato-ativo, pausado-ativo, renovacao-30d, sem-entrega-30d) com uma frase " +
@@ -2122,6 +2184,8 @@ server.registerTool(
 server.registerTool(
   "caixa_de_entrada",
   {
+    title: "Inbox",
+    annotations: { readOnlyHint: true },
     description:
       "Quem está esperando resposta e de qual projeto, em todos os chats coletados (o operador não precisa " +
       "abrir o WhatsApp). Use pra 'quem me mandou mensagem?', 'tem cliente esperando?', 'o que rolou hoje?'. " +
@@ -2174,6 +2238,8 @@ server.registerTool(
 server.registerTool(
   "estado_triagem",
   {
+    title: "Triage state",
+    annotations: { readOnlyHint: true },
     description:
       "Retorna o estado de triagem (resolved/muted/notes/lastSeen/copilot/alertar/autonomo/typos/memorySources/etiquetas/agente/executor/latenciaMaxima/sinaisIgnorados) pra " +
       "IA saber o que já foi tratado, quais chats acompanha (copilot), quais alertam, e o modo de envio " +
@@ -2201,6 +2267,8 @@ const AVISO_CONVIDADOS =
 server.registerTool(
   "agenda_ver",
   {
+    title: "View calendar",
+    annotations: { readOnlyHint: true },
     description:
       "Lê o Google Agenda do operador (todas as agendas da conta) numa janela de datas; padrão hoje até daqui a 7 dias. " +
       "Cada evento traz `agenda` e `id` (use em agenda_editar/agenda_apagar) e `hora_brt` em horário de Brasília; `organizador` = reunião de outra pessoa, que só ela altera. " +
@@ -2233,6 +2301,8 @@ server.registerTool(
 server.registerTool(
   "agenda_marcar",
   {
+    title: "Schedule calendar event",
+    annotations: { readOnlyHint: false, openWorldHint: true },
     description:
       "Cria um evento no Google Agenda do operador. Marque só o que foi combinado de fato (data e hora claras) ou o que " +
       `o operador pediu. ${AVISO_CONVIDADOS} Devolve o evento criado com \`id\`, \`agenda\`, \`hora_brt\`, \`link\` e o link do Meet.`,
@@ -2273,6 +2343,8 @@ server.registerTool(
 server.registerTool(
   "agenda_editar",
   {
+    title: "Edit calendar event",
+    annotations: { readOnlyHint: false, openWorldHint: true },
     description:
       "Altera um evento (só os campos passados). Início sem fim mantém a duração. `convidados` SUBSTITUI a lista. " +
       `${AVISO_CONVIDADOS} Em evento recorrente, muda só esta ocorrência.`,
@@ -2313,6 +2385,8 @@ server.registerTool(
 server.registerTool(
   "agenda_apagar",
   {
+    title: "Delete calendar event",
+    annotations: { readOnlyHint: false, openWorldHint: true, destructiveHint: true },
     description:
       "Apaga um evento do Google Agenda. Só apague o que o operador pediu explicitamente. Se o evento tiver convidados, " +
       "o Google avisa o cancelamento por e-mail.",
@@ -2334,6 +2408,8 @@ server.registerTool(
 server.registerTool(
   "gerar_voz",
   {
+    title: "Generate operator voice skill",
+    annotations: { readOnlyHint: true },
     description:
       "Gera a skill de voz do operador (como ele escreve no WhatsApp) medindo as mensagens que ele mesmo digitou no " +
       "histórico do coletor: tamanho do balão, pontuação, abreviações, tratamento, aberturas, emoji, risada e exemplos " +
