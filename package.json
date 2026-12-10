@@ -9,10 +9,10 @@
     "node": ">=20"
   },
   "scripts": {
-    "dev": "npm run sync || true && concurrently -k -n collector,panel,transcriber,notifier -c cyan,green,magenta,yellow \"npm:dev:collector\" \"npm:dev:panel\" \"npm:dev:transcriber\" \"npm:dev:notifier\"",
+    "dev": "npm run sync || true && concurrently --kill-others-on-fail -n collector,panel,transcriber,notifier -c cyan,green,magenta,yellow \"npm:dev:collector\" \"npm:dev:panel\" \"npm:dev:transcriber\" \"npm:dev:notifier\"",
     "dev:collector": "tsx watch src/index.ts",
     "dev:panel": "npm --prefix web run dev",
-    "dev:transcriber": "\"$HOME/.local/share/uv/tools/mlx-whisper/bin/python\" transcriber/service.py",
+    "dev:transcriber": "sh scripts/dev-transcriber.sh",
     "dev:notifier": "node --import tsx scripts/notifier.ts",
     "start": "node --env-file-if-exists=.env dist/index.js",
     "start:cloud": "concurrently -k -n collector,panel,mcp -c cyan,green,magenta \"node dist/index.js\" \"npm --prefix web run start\" \"sh scripts/mcp-http.sh\"",

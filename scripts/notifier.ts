@@ -64,6 +64,11 @@ function notify(title: string, body: string): void {
 }
 
 async function main(): Promise<void> {
+  // osascript só existe no macOS: fora dele o notifier não tem o que fazer.
+  if (process.platform !== 'darwin') {
+    console.log('[notifier] fora do macOS — notificações desligadas.');
+    return;
+  }
   const { readTriage } = await import('../web/lib/triage');
   const { buildContacts, numberFromJid, roleOf } = await import('../web/lib/contacts');
 
